@@ -156,6 +156,7 @@ export function TransactionsManager({ orders }: TransactionsManagerProps) {
             <option value="all">Semua Status</option>
             <option value="paid">Lunas (Paid)</option>
             <option value="pending">Menunggu Pembayaran</option>
+            <option value="failed">Gagal (Failed)</option>
             <option value="cancelled">Dibatalkan</option>
             <option value="expired">Kadaluarsa</option>
           </select>

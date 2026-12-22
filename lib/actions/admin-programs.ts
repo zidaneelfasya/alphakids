@@ -20,24 +20,33 @@ export interface ProgramInput {
 export async function createProgramAction(data: ProgramInput) {
   await assertAdminMutation();
 
-  const [program] = await db
-    .insert(programs)
-    .values({
-      title: data.title.trim(),
-      slug: data.slug.trim().toLowerCase(),
-      categoryId: data.categoryId || null,
-      description: data.description?.trim() || null,
-      price: Math.max(0, Math.round(data.price)),
-      ageRange: data.ageRange?.trim() || null,
-      level: data.level?.trim() || null,
-      coverImage: data.coverImage?.trim() || null,
-      isActive: data.isActive !== undefined ? data.isActive : true,
-    })
-    .returning();
+  try {
+    const [program] = await db
+      .insert(programs)
+      .values({
+        title: data.title.trim(),
+        slug: data.slug.trim().toLowerCase(),
+        categoryId: data.categoryId || null,
+        description: data.description?.trim() || null,
+        price: Math.max(0, Math.round(data.price)),
+        ageRange: data.ageRange?.trim() || null,
+        level: data.level?.trim() || null,
+        coverImage: data.coverImage?.trim() || null,
+        isActive: data.isActive !== undefined ? data.isActive : true,
+      })
+      .returning();
 
-  revalidatePath('/admin/programs');
-  revalidatePath('/programs');
-  return { success: true, message: 'Program berhasil dibuat', program };
+    revalidatePath('/');
+    revalidatePath('/admin/programs');
+    revalidatePath('/programs');
+    return { success: true, message: 'Program berhasil dibuat', program };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('programs_slug_unique') || msg.includes('duplicate key')) {
+      throw new Error('Slug program sudah digunakan. Silakan gunakan slug lain.');
+    }
+    throw err;
+  }
 }
 
 export async function updateProgramAction(id: string, data: Partial<ProgramInput>) {
@@ -59,17 +68,30 @@ export async function updateProgramAction(id: string, data: Partial<ProgramInput
     })
     .where(eq(programs.id, id));
 
+  revalidatePath('/');
   revalidatePath('/admin/programs');
   revalidatePath(`/admin/programs/${id}`);
   revalidatePath('/programs');
+  revalidatePath('/programs/[slug]', 'page');
   return { success: true, message: 'Program berhasil diperbarui' };
 }
 
 export async function deleteProgramAction(id: string) {
   await assertAdminMutation();
 
-  await db.delete(programs).where(eq(programs.id, id));
+  try {
+    await db.delete(programs).where(eq(programs.id, id));
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg.includes('foreign key') || msg.includes('order_items')) {
+      throw new Error(
+        'Program tidak dapat dihapus karena sudah memiliki riwayat transaksi. Nonaktifkan program sebagai gantinya.'
+      );
+    }
+    throw err;
+  }
 
+  revalidatePath('/');
   revalidatePath('/admin/programs');
   revalidatePath('/programs');
   return { success: true, message: 'Program berhasil dihapus' };

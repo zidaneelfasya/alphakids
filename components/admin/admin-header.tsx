@@ -80,7 +80,7 @@ export function AdminHeader() {
             {breadcrumbs.map((crumb, idx) => {
               const isLast = idx === breadcrumbs.length - 1;
               return (
-                <span key={`${crumb.label}-${idx}`} className="inline-flex items-center gap-1.5">
+                <React.Fragment key={`${crumb.label}-${idx}`}>
                   {idx > 0 && <BreadcrumbSeparator className="hidden md:block" />}
                   <BreadcrumbItem className={!isLast ? 'hidden md:block' : ''}>
                     {isLast || !crumb.href ? (
@@ -93,7 +93,7 @@ export function AdminHeader() {
                       </BreadcrumbLink>
                     )}
                   </BreadcrumbItem>
-                </span>
+                </React.Fragment>
               );
             })}
           </BreadcrumbList>

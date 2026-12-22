@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogTitle,
 } from '@/components/ui/dialog';
 import Link from 'next/link';
 
@@ -130,6 +131,9 @@ export function MemberCertificatesView({
         onOpenChange={(open) => !open && setSelectedCert(null)}
       >
         <DialogContent className="rounded-3xl max-w-xl p-0 overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl">
+          <DialogTitle className="sr-only">
+            Pratinjau Sertifikat Kelulusan
+          </DialogTitle>
           {selectedCert && (
             <div>
               {/* Certificate Border Frame */}

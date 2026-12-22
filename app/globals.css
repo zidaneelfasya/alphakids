@@ -241,3 +241,21 @@
 ::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* Print only the certificate frame when printing from Certificate Viewer */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #printable-certificate,
+  #printable-certificate * {
+    visibility: visible;
+  }
+  #printable-certificate {
+    position: fixed;
+    inset: 0;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+}

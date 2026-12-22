@@ -47,17 +47,21 @@ export async function createBlogItemAction(data: Omit<BlogItem, 'id'>) {
   await assertAdminMutation();
 
   const currentSection = await getStoredBlogSection();
+  const baseSlug = (data.slug || data.title)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)+/g, '');
+  const existingSlugs = new Set((currentSection.items || []).map((b) => b.slug));
+  const uniqueSlug = existingSlugs.has(baseSlug) ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
+
   const newId = String(Date.now());
   const newItem: BlogItem = {
     id: newId,
     title: data.title.trim(),
-    slug: (data.slug || data.title)
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)+/g, ''),
+    slug: uniqueSlug,
     excerpt: data.excerpt.trim(),
-    imageUrl: data.imageUrl || 'https://yxbjqatnmoqvanawxjyk.supabase.co/storage/v1/object/public/cms/hero1.png',
+    imageUrl: data.imageUrl || '/assets/img/hero_1.webp',
     tag: data.tag?.trim() || 'Gamifikasi',
     readTime: data.readTime?.trim() || '4 mnt baca',
     publishedAt: data.publishedAt?.trim() || new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }),

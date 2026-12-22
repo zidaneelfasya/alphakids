@@ -362,6 +362,9 @@ export function CertificatesManager({
         onOpenChange={(open) => !open && setPreviewCert(null)}
       >
         <DialogContent className="rounded-3xl max-w-xl p-0 overflow-hidden bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xl">
+          <DialogTitle className="sr-only">
+            Pratinjau Sertifikat Kelulusan
+          </DialogTitle>
           {previewCert && (
             <div>
               {/* Certificate Border Frame */}

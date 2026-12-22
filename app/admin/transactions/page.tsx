@@ -28,7 +28,11 @@ export default async function AdminTransactionsPage() {
   const formattedOrders: AdminOrderItem[] = rawOrders.map((o) => {
     const programTitle =
       o.orderItems?.[0]?.program?.title || 'Program Tidak Diketahui';
-    const latestPayment = o.payments?.[0] || null;
+    const sortedPayments = [...(o.payments || [])].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    const latestPayment =
+      sortedPayments.find((p) => p.status === 'paid') || sortedPayments[0] || null;
 
     return {
       id: o.id,

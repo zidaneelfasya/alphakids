@@ -100,22 +100,22 @@ export function LandingFooter() {
               </h3>
               <ul className="space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-400">
                 <li>
-                  <Link href="#fitur" className="hover:text-[#ef599a] transition-colors">
+                  <Link href="/#fitur" className="hover:text-[#ef599a] transition-colors">
                     Kurikulum Terarah
                   </Link>
                 </li>
                 <li>
-                  <Link href="#mentor" className="hover:text-[#ef599a] transition-colors">
+                  <Link href="/#mentor" className="hover:text-[#ef599a] transition-colors">
                     Mentor Terkurasi
                   </Link>
                 </li>
                 <li>
-                  <Link href="#keunggulan" className="hover:text-[#ef599a] transition-colors">
+                  <Link href="/#keunggulan" className="hover:text-[#ef599a] transition-colors">
                     Progres Terukur
                   </Link>
                 </li>
                 <li>
-                  <Link href="#testimoni" className="hover:text-[#ef599a] transition-colors">
+                  <Link href="/#testimoni" className="hover:text-[#ef599a] transition-colors">
                     Kisah Juara Siswa
                   </Link>
                 </li>
@@ -144,7 +144,7 @@ export function LandingFooter() {
                   </a>
                 </li>
                 <li>
-                  <Link href="#faq" className="hover:text-[#21b1db] transition-colors">
+                  <Link href="/#faq" className="hover:text-[#21b1db] transition-colors">
                     Tanya Jawab (FAQ)
                   </Link>
                 </li>
@@ -168,17 +168,17 @@ export function LandingFooter() {
               </h3>
               <ul className="space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-400">
                 <li>
-                  <Link href="/terms" className="hover:text-[#21b1db] transition-colors">
+                  <Link href="/bantuan" className="hover:text-[#21b1db] transition-colors">
                     Syarat & Ketentuan
                   </Link>
                 </li>
                 <li>
-                  <Link href="/privacy" className="hover:text-[#21b1db] transition-colors">
+                  <Link href="/bantuan" className="hover:text-[#21b1db] transition-colors">
                     Kebijakan Privasi
                   </Link>
                 </li>
                 <li>
-                  <Link href="/refund" className="hover:text-[#21b1db] transition-colors">
+                  <Link href="/bantuan" className="hover:text-[#21b1db] transition-colors">
                     Kebijakan Garansi & Refund
                   </Link>
                 </li>

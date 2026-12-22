@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { requireAuth } from '@/lib/auth/guards';
-import { db, orders, orderItems, programs, payments } from '@/lib/db';
+import { db, orders } from '@/lib/db';
 import { eq, desc } from 'drizzle-orm';
 import { formatRupiah } from '@/lib/utils';
 import { CheckCircle2, Clock, XCircle, ArrowRight, ShoppingBag } from 'lucide-react';
@@ -12,28 +12,43 @@ export default async function TransactionsPage() {
   const { user } = await requireAuth('/dashboard/transactions');
 
   // Fetch user orders with order items, programs, and payments via Drizzle
-  const transactionList = await db
-    .select({
-      id: orders.id,
-      orderNumber: orders.orderNumber,
-      status: orders.status,
-      subtotal: orders.subtotal,
-      discountTotal: orders.discountTotal,
-      total: orders.total,
-      createdAt: orders.createdAt,
-      programTitle: programs.title,
-      programSlug: programs.slug,
-      paymentProvider: payments.provider,
-      paymentStatus: payments.status,
-      paymentMethod: payments.paymentMethod,
-      paidAt: payments.paidAt,
-    })
-    .from(orders)
-    .leftJoin(orderItems, eq(orderItems.orderId, orders.id))
-    .leftJoin(programs, eq(orderItems.programId, programs.id))
-    .leftJoin(payments, eq(payments.orderId, orders.id))
-    .where(eq(orders.userId, user.id))
-    .orderBy(desc(orders.createdAt));
+  const rawOrders = await db.query.orders.findMany({
+    where: eq(orders.userId, user.id),
+    orderBy: [desc(orders.createdAt)],
+    with: {
+      orderItems: {
+        with: {
+          program: true,
+        },
+      },
+      payments: true,
+    },
+  });
+
+  const transactionList = rawOrders.map((o) => {
+    const item = o.orderItems?.[0];
+    const sortedPayments = [...(o.payments || [])].sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+    const latestPayment =
+      sortedPayments.find((p) => p.status === 'paid') || sortedPayments[0] || null;
+
+    return {
+      id: o.id,
+      orderNumber: o.orderNumber,
+      status: o.status,
+      subtotal: o.subtotal,
+      discountTotal: o.discountTotal,
+      total: o.total,
+      createdAt: o.createdAt,
+      programTitle: item?.program?.title || null,
+      programSlug: item?.program?.slug || null,
+      paymentProvider: latestPayment?.provider || null,
+      paymentStatus: latestPayment?.status || null,
+      paymentMethod: latestPayment?.paymentMethod || null,
+      paidAt: latestPayment?.paidAt || null,
+    };
+  });
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
@@ -83,6 +98,13 @@ export default async function TransactionsPage() {
                   <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-red-100 dark:bg-red-950/50 text-red-800 dark:text-red-300">
                     <XCircle className="w-3.5 h-3.5" />
                     Gagal
+                  </span>
+                );
+              } else if (order.status === 'cancelled') {
+                statusBadge = (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                    <XCircle className="w-3.5 h-3.5" />
+                    Dibatalkan
                   </span>
                 );
               } else if (order.status === 'expired') {
