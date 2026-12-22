@@ -57,12 +57,27 @@ export function PaymentSettingsView({ configs, siteUrl }: PaymentSettingsViewPro
   const [mayarWebhookSecret, setMayarWebhookSecret] = useState(
     (mayarDbConfig.webhookSecret as string) || (mayarDbConfig.webhook_secret as string) || ''
   );
-  const [mayarBaseUrl, setMayarBaseUrl] = useState(
-    (mayarDbConfig.baseUrl as string) || (mayarDbConfig.base_url as string) || 'https://api.mayar.id'
-  );
   const [mayarIsProduction, setMayarIsProduction] = useState<boolean>(
     mayarDbConfig.isProduction !== undefined ? Boolean(mayarDbConfig.isProduction) : true
   );
+  const [mayarBaseUrl, setMayarBaseUrl] = useState(
+    (mayarDbConfig.baseUrl as string) ||
+      (mayarDbConfig.base_url as string) ||
+      (mayarDbConfig.isProduction === false ? 'https://api.mayar.club' : 'https://api.mayar.id')
+  );
+
+  const handleToggleMayarProduction = (checked: boolean) => {
+    setMayarIsProduction(checked);
+    const trimmed = mayarBaseUrl.trim().replace(/\/+$/, '');
+    if (
+      !trimmed ||
+      trimmed === 'https://api.mayar.id' ||
+      trimmed === 'https://api.mayar.club' ||
+      trimmed === 'https://api.mayar.io'
+    ) {
+      setMayarBaseUrl(checked ? 'https://api.mayar.id' : 'https://api.mayar.club');
+    }
+  };
 
   // UI state
   const [pendingProviderSwitch, setPendingProviderSwitch] = useState<PaymentProvider | null>(null);
@@ -90,7 +105,7 @@ export function PaymentSettingsView({ configs, siteUrl }: PaymentSettingsViewPro
       if (res.success) {
         toast.success(res.message);
       } else {
-        toast.error('Gagal mengganti gateway');
+        toast.error(res.message || 'Gagal mengganti gateway');
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Gagal mengganti gateway');
@@ -368,11 +383,11 @@ export function PaymentSettingsView({ configs, siteUrl }: PaymentSettingsViewPro
               id="mayarProduction"
               type="checkbox"
               checked={mayarIsProduction}
-              onChange={(e) => setMayarIsProduction(e.target.checked)}
+              onChange={(e) => handleToggleMayarProduction(e.target.checked)}
               className="rounded border-slate-300 dark:border-slate-700 text-[#21b1db] focus:ring-[#21b1db]/30"
             />
             <Label htmlFor="mayarProduction" className="text-xs font-medium cursor-pointer">
-              Lingkungan Production (Centang untuk api.mayar.id, hapus centang untuk sandbox)
+              Lingkungan Production (Centang untuk api.mayar.id, hapus centang untuk sandbox api.mayar.club)
             </Label>
           </div>
 

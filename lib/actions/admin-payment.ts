@@ -14,6 +14,34 @@ export async function getPaymentGatewayConfigsAction() {
 export async function setActivePaymentGatewayAction(provider: PaymentProvider) {
   await assertAdminMutation();
 
+  // Verify credentials exist in DB config or ENV before activating
+  const [existingConfig] = await db
+    .select()
+    .from(paymentGatewayConfigs)
+    .where(eq(paymentGatewayConfigs.provider, provider))
+    .limit(1);
+
+  const cfg = (existingConfig?.config || {}) as Record<string, unknown>;
+  const hasMidtransKey = Boolean(
+    (cfg.serverKey as string) || (cfg.server_key as string) || process.env.MIDTRANS_SERVER_KEY
+  );
+  const hasMayarKey = Boolean(
+    (cfg.apiKey as string) || (cfg.api_key as string) || process.env.MAYAR_API_KEY
+  );
+
+  if (provider === 'MIDTRANS' && !hasMidtransKey) {
+    return {
+      success: false,
+      message: 'Harap isi dan simpan Midtrans Server Key terlebih dahulu sebelum mengaktifkan Midtrans.',
+    };
+  }
+  if (provider === 'MAYAR' && !hasMayarKey) {
+    return {
+      success: false,
+      message: 'Harap isi dan simpan Mayar API Key terlebih dahulu sebelum mengaktifkan Mayar.',
+    };
+  }
+
   await db.transaction(async (tx) => {
     // 1. Deactivate all gateways
     await tx

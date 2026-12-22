@@ -194,29 +194,56 @@ export async function createOrderAndInitiatePayment(
     });
 
     // 10. Call gateway adapter to generate checkout link or snap token
-    const paymentResult = await gateway.createPayment({
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      amount: total,
-      programTitle: program.title,
-      customer: {
-        name: profile?.full_name || user.email?.split('@')[0] || 'Peserta',
-        email: user.email || '',
-        phone: profile?.phone || undefined,
-      },
-      items: [
-        {
-          id: program.id,
-          name: program.title,
-          price: total,
-          quantity: 1,
+    let paymentResult;
+    try {
+      paymentResult = await gateway.createPayment({
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        amount: total,
+        programTitle: program.title,
+        customer: {
+          name: profile?.full_name || user.email?.split('@')[0] || 'Peserta',
+          email: user.email || '',
+          phone: profile?.phone || undefined,
         },
-      ],
-      metadata: {
-        programId: program.id,
-        programSlug: program.slug,
-      },
-    });
+        items: [
+          {
+            id: program.id,
+            name: program.title,
+            price: total,
+            quantity: 1,
+          },
+        ],
+        metadata: {
+          programId: program.id,
+          programSlug: program.slug,
+        },
+      });
+    } catch (gatewayErr: unknown) {
+      // Prevent orphaned pending orders when gateway creation fails
+      const errMessage =
+        gatewayErr instanceof Error
+          ? gatewayErr.message
+          : 'Gagal menghubungi payment gateway.';
+      await db
+        .update(orders)
+        .set({ status: 'failed', updatedAt: new Date() })
+        .where(eq(orders.id, order.id));
+      await db
+        .update(payments)
+        .set({
+          status: 'failed',
+          providerStatus: 'gateway_error',
+          rawResponse: { error: errMessage },
+          updatedAt: new Date(),
+        })
+        .where(and(eq(payments.orderId, order.id), eq(payments.provider, gateway.provider)));
+
+      return {
+        success: false,
+        error: errMessage,
+      };
+    }
 
     // 10. Update payment record with provider payment ID
     if (paymentResult.providerPaymentId) {

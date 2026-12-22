@@ -52,7 +52,7 @@ export class MidtransGatewayAdapter implements PaymentGateway {
         name: item.name.slice(0, 50),
       })),
       callbacks: {
-        finish: `${process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/dashboard/programs`,
+        finish: `${process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/dashboard/programs`,
       },
     };
 

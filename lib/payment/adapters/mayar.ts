@@ -29,15 +29,18 @@ export class MayarGatewayAdapter implements PaymentGateway {
 
   private get apiBaseUrl(): string {
     if (this.config.baseUrl) {
-      return this.config.baseUrl.replace(/\/+$/, '');
+      return this.config.baseUrl
+        .trim()
+        .replace(/\/+$/, '')
+        .replace(/\/hl\/v[12]$/i, '');
     }
     return this.config.isProduction !== false
       ? 'https://api.mayar.id'
-      : 'https://api.mayar.io';
+      : 'https://api.mayar.club';
   }
 
   async createPayment(params: CreatePaymentParams): Promise<CreatePaymentResult> {
-    const url = `${this.apiBaseUrl}/hl/v2/invoices/create`;
+    const url = `${this.apiBaseUrl}/hl/v1/invoice/create`;
 
     // Ensure phone number exists as Mayar requires a valid mobile string
     const mobile = params.customer.phone && params.customer.phone.trim().length >= 8
