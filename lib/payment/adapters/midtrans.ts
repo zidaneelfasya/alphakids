@@ -32,6 +32,27 @@ export class MidtransGatewayAdapter implements PaymentGateway {
       : 'https://app.sandbox.midtrans.com/snap/v1/transactions';
   }
 
+  private get coreApiBaseUrl(): string {
+    return this.config.isProduction
+      ? 'https://api.midtrans.com'
+      : 'https://api.sandbox.midtrans.com';
+  }
+
+  private normalizeMidtransStatus(
+    transactionStatus: string,
+    fraudStatus: string
+  ): NormalizedPaymentEvent['status'] {
+    if (transactionStatus === 'capture') {
+      if (fraudStatus === 'accept' || !fraudStatus) return 'SETTLEMENT';
+      if (fraudStatus === 'challenge') return 'PENDING';
+      return 'FAILED';
+    }
+    if (transactionStatus === 'settlement') return 'SETTLEMENT';
+    if (['cancel', 'deny'].includes(transactionStatus)) return 'FAILED';
+    if (transactionStatus === 'expire') return 'EXPIRED';
+    return 'PENDING';
+  }
+
   async createPayment(params: CreatePaymentParams): Promise<CreatePaymentResult> {
     const authString = Buffer.from(`${this.config.serverKey}:`).toString('base64');
 
@@ -144,25 +165,7 @@ export class MidtransGatewayAdapter implements PaymentGateway {
       return { isValid: false, errorMessage: 'Invalid Midtrans signature key', statusCode: 401 };
     }
 
-    let normalizedStatus: NormalizedPaymentEvent['status'] = 'PENDING';
-
-    if (transactionStatus === 'capture') {
-      if (fraudStatus === 'accept') {
-        normalizedStatus = 'SETTLEMENT';
-      } else if (fraudStatus === 'challenge') {
-        normalizedStatus = 'PENDING';
-      } else {
-        normalizedStatus = 'FAILED';
-      }
-    } else if (transactionStatus === 'settlement') {
-      normalizedStatus = 'SETTLEMENT';
-    } else if (['cancel', 'deny'].includes(transactionStatus)) {
-      normalizedStatus = 'FAILED';
-    } else if (transactionStatus === 'expire') {
-      normalizedStatus = 'EXPIRED';
-    } else if (transactionStatus === 'pending') {
-      normalizedStatus = 'PENDING';
-    }
+    const normalizedStatus = this.normalizeMidtransStatus(transactionStatus, fraudStatus);
 
     const event: NormalizedPaymentEvent = {
       provider: 'MIDTRANS',
@@ -178,5 +181,52 @@ export class MidtransGatewayAdapter implements PaymentGateway {
     };
 
     return { isValid: true, event };
+  }
+
+  /**
+   * Server-to-server status inquiry to Midtrans Core API (/v2/{order_id}/status).
+   * Safely reconciles orders when the user returns from Snap before/without webhook delivery.
+   */
+  async getTransactionStatus(orderNumber: string): Promise<NormalizedPaymentEvent | null> {
+    const authString = Buffer.from(`${this.config.serverKey}:`).toString('base64');
+    const url = `${this.coreApiBaseUrl}/v2/${encodeURIComponent(orderNumber)}/status`;
+
+    try {
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Basic ${authString}`,
+        },
+        cache: 'no-store',
+      });
+
+      const data = (await response.json()) as Record<string, unknown>;
+      if (!response.ok || String(data.status_code || '') === '404') {
+        return null;
+      }
+
+      const transactionStatus = String(data.transaction_status || '');
+      const fraudStatus = String(data.fraud_status || '');
+      const grossAmount = String(data.gross_amount || '0');
+
+      if (!transactionStatus) return null;
+
+      return {
+        provider: 'MIDTRANS',
+        providerPaymentId: String(data.transaction_id || orderNumber),
+        orderNumber: String(data.order_id || orderNumber),
+        grossAmount: parseFloat(grossAmount) || 0,
+        status: this.normalizeMidtransStatus(transactionStatus, fraudStatus),
+        rawStatus: transactionStatus,
+        transactionTime: String(data.transaction_time || ''),
+        paymentType: String(data.payment_type || ''),
+        signatureValid: true,
+        rawPayload: data,
+      };
+    } catch (err) {
+      console.error('[Midtrans] Failed to query transaction status:', err);
+      return null;
+    }
   }
 }

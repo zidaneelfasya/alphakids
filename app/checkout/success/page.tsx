@@ -1,6 +1,9 @@
 import { db, orders, programs } from '@/lib/db';
 import { eq, and, desc } from 'drizzle-orm';
 import { requireAuth } from '@/lib/auth/guards';
+import { PaymentGatewayRegistry } from '@/lib/payment/registry';
+import { SharedPaymentProcessor } from '@/lib/payment/processor';
+import type { PaymentProvider } from '@/lib/payment/types';
 import { LandingNavbar } from '@/components/landing/landing-navbar';
 import { LandingFooter } from '@/components/landing/landing-footer';
 import { CheckoutSuccessView } from '@/components/checkout/checkout-success-view';
@@ -47,6 +50,7 @@ export default async function CheckoutSuccessPage({
                 program: true,
               },
             },
+            payments: true,
           },
         })
       : Promise.resolve(null),
@@ -59,6 +63,23 @@ export default async function CheckoutSuccessPage({
     }),
     getCmsSection<ContactSectionContent>('contact', DEFAULT_CONTACT),
   ]);
+
+  // Server-to-server reconciliation: if order is still 'pending' (e.g. localhost without webhook
+  // or browser redirect arrived before webhook), verify status directly with the payment gateway.
+  if (orderRecord && orderRecord.status === 'pending') {
+    const paymentProvider = (orderRecord.payments?.[0]?.provider || 'MIDTRANS') as PaymentProvider;
+    try {
+      const gateway = await PaymentGatewayRegistry.getGatewayByProvider(paymentProvider);
+      if (gateway.getTransactionStatus) {
+        const verifiedEvent = await gateway.getTransactionStatus(orderRecord.orderNumber);
+        if (verifiedEvent && verifiedEvent.status === 'SETTLEMENT') {
+          await SharedPaymentProcessor.process(verifiedEvent);
+        }
+      }
+    } catch (reconcileErr) {
+      console.error('[CheckoutSuccessPage] Status reconciliation failed:', reconcileErr);
+    }
+  }
 
   const purchasedProgram = orderRecord?.orderItems?.[0]?.program || null;
   const redirectUrl = purchasedProgram?.slug

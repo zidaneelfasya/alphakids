@@ -74,6 +74,12 @@ export interface PaymentGateway {
     headers: Headers,
     urlParams?: URLSearchParams
   ): Promise<WebhookValidationResult>;
+
+  /**
+   * Optional server-to-server status inquiry used as a fallback/reconciliation
+   * when the user returns to /checkout/success before or without a webhook.
+   */
+  getTransactionStatus?(orderNumber: string): Promise<NormalizedPaymentEvent | null>;
 }
 
 export class NoActivePaymentGatewayError extends Error {
