@@ -1,12 +1,24 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { formatRupiah } from '@/lib/utils';
 import { validateVoucher, VoucherValidationResult } from '@/lib/actions/vouchers';
 import { createOrderAndInitiatePayment } from '@/lib/actions/checkout';
-import { Tag, ShieldCheck, Zap, ArrowLeft, Loader2, CheckCircle2 } from 'lucide-react';
-import Link from 'next/link';
+import {
+  Tag,
+  Lock,
+  ArrowLeft,
+  ArrowRight,
+  Loader2,
+  CheckCircle2,
+  Check,
+  X,
+  MessageCircle,
+} from 'lucide-react';
 
 interface ProgramData {
   id: string;
@@ -16,6 +28,7 @@ interface ProgramData {
   age_range: string | null;
   level: string | null;
   cover_image: string | null;
+  category_name?: string | null;
 }
 
 interface UserData {
@@ -27,13 +40,30 @@ interface UserData {
 interface CheckoutViewProps {
   program: ProgramData;
   user: UserData;
+  supportWhatsAppUrl?: string;
 }
 
-export function CheckoutView({ program, user }: CheckoutViewProps) {
+function shouldUnoptimizeImage(url: string): boolean {
+  if (!url.startsWith('http://') && !url.startsWith('https://')) return false;
+  try {
+    const { hostname } = new URL(url);
+    return !(
+      hostname === 'api.dicebear.com' ||
+      hostname === 'images.unsplash.com' ||
+      hostname.endsWith('.supabase.co')
+    );
+  } catch {
+    return true;
+  }
+}
+
+export function CheckoutView({ program, user, supportWhatsAppUrl }: CheckoutViewProps) {
   const router = useRouter();
 
   const [voucherCode, setVoucherCode] = useState('');
-  const [appliedVoucher, setAppliedVoucher] = useState<VoucherValidationResult['voucher'] | null>(null);
+  const [appliedVoucher, setAppliedVoucher] = useState<VoucherValidationResult['voucher'] | null>(
+    null
+  );
   const [voucherError, setVoucherError] = useState<string | null>(null);
   const [isValidatingVoucher, setIsValidatingVoucher] = useState(false);
 
@@ -43,6 +73,7 @@ export function CheckoutView({ program, user }: CheckoutViewProps) {
   const subtotal = program.price;
   const discountTotal = appliedVoucher ? appliedVoucher.discountAmount : 0;
   const finalTotal = Math.max(0, subtotal - discountTotal);
+  const coverSrc = program.cover_image?.trim() || '/assets/img/hero_1.webp';
 
   const handleApplyVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,15 +85,22 @@ export function CheckoutView({ program, user }: CheckoutViewProps) {
     try {
       const res = await validateVoucher(voucherCode, subtotal);
       if (!res.valid || !res.voucher) {
-        setVoucherError(res.error || 'Voucher tidak valid');
+        const msg = res.error || 'Kode voucher tidak valid atau sudah tidak aktif.';
+        setVoucherError(msg);
         setAppliedVoucher(null);
+        toast.error(msg);
       } else {
         setAppliedVoucher(res.voucher);
         setVoucherError(null);
+        toast.success(
+          `Voucher ${res.voucher.code} diterapkan (-${formatRupiah(res.voucher.discountAmount)})`
+        );
       }
     } catch {
-      setVoucherError('Gagal memvalidasi voucher');
+      const msg = 'Gagal memvalidasi voucher. Silakan coba lagi.';
+      setVoucherError(msg);
       setAppliedVoucher(null);
+      toast.error(msg);
     } finally {
       setIsValidatingVoucher(false);
     }
@@ -72,6 +110,7 @@ export function CheckoutView({ program, user }: CheckoutViewProps) {
     setAppliedVoucher(null);
     setVoucherCode('');
     setVoucherError(null);
+    toast.info('Voucher dihapus dari pesanan.');
   };
 
   const handlePayNow = async () => {
@@ -79,228 +118,346 @@ export function CheckoutView({ program, user }: CheckoutViewProps) {
     setCheckoutError(null);
 
     try {
-      const result = await createOrderAndInitiatePayment(
-        program.id,
-        appliedVoucher?.code
-      );
+      const result = await createOrderAndInitiatePayment(program.id, appliedVoucher?.code);
 
       if (!result.success || (!result.checkoutUrl && !result.snapToken)) {
-        setCheckoutError(result.error || 'Gagal memproses pembayaran. Silakan coba kembali.');
+        const errMsg =
+          result.error || 'Gagal memproses pembayaran. Silakan coba beberapa saat lagi.';
+        setCheckoutError(errMsg);
+        toast.error(errMsg);
         setIsSubmitting(false);
         return;
       }
 
-      // If gateway returned a checkout URL (Mayar Invoice link or Midtrans redirect)
       if (result.checkoutUrl) {
+        toast.success(
+          finalTotal === 0
+            ? 'Program berhasil diaktifkan! Membuka ruang kelas...'
+            : 'Mengalihkan ke halaman pembayaran resmi...'
+        );
         window.location.href = result.checkoutUrl;
-      } else if (result.snapToken && typeof window !== 'undefined' && (window as unknown as { snap?: { pay: (token: string) => void } }).snap) {
-        // Fallback for Snap popup if script loaded
-        (window as unknown as { snap: { pay: (token: string) => void } }).snap.pay(result.snapToken);
+      } else if (
+        result.snapToken &&
+        typeof window !== 'undefined' &&
+        (window as unknown as { snap?: { pay: (token: string) => void } }).snap
+      ) {
+        (window as unknown as { snap: { pay: (token: string) => void } }).snap.pay(
+          result.snapToken
+        );
         setIsSubmitting(false);
       } else {
         router.push(`/dashboard/transactions?order=${result.orderNumber}`);
       }
     } catch (err: unknown) {
-      setCheckoutError(err instanceof Error ? err.message : 'Terjadi gangguan koneksi');
+      const errMsg =
+        err instanceof Error ? err.message : 'Terjadi gangguan koneksi saat memproses checkout.';
+      setCheckoutError(errMsg);
+      toast.error(errMsg);
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8">
-      {/* Back button */}
-      <Link
-        href={`/programs/${program.slug}`}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800 transition-colors mb-6"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        Kembali ke Detail Program
-      </Link>
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+      {/* Top Bar: Back Navigation & Security Indicator */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <Link
+          href={`/programs/${program.slug}`}
+          className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 hover:text-[#21b1db] transition-colors"
+        >
+          <ArrowLeft className="size-4" />
+          <span>Kembali ke Detail Program</span>
+        </Link>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left Column: Detail Pesanan & Pembeli */}
+        <div className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <Lock className="size-3.5 text-[#21b1db]" />
+          <span>Checkout Terenkripsi</span>
+        </div>
+      </div>
+
+      {/* Page Heading */}
+      <div className="mb-8">
+        <h1 className="text-2xl sm:text-3xl font-semibold font-sans tracking-tight text-slate-900 dark:text-white">
+          Selesaikan Pendaftaran
+        </h1>
+        <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+          Periksa ringkasan program dan data akun Anda sebelum melanjutkan pembayaran.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        {/* Left Column: Ringkasan Pesanan & Informasi Akun */}
         <div className="lg:col-span-7 space-y-6">
-          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm">
-            <h2 className="text-xl font-bold font-heading text-slate-900 mb-4">
+          {/* Card 1: Ringkasan Pesanan */}
+          <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6">
+            <h2 className="text-base font-semibold font-sans text-slate-900 dark:text-white mb-4">
               Ringkasan Pesanan
             </h2>
 
-            <div className="flex gap-4 p-4 rounded-xl bg-slate-50 border border-slate-100 mb-6">
-              <div className="w-20 h-20 rounded-lg bg-amber-100 flex-shrink-0 flex items-center justify-center font-bold text-amber-700 text-lg">
-                AK
+            <div className="flex flex-col sm:flex-row gap-4 p-4 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+              {/* Program Cover Image */}
+              <div className="relative w-full sm:w-32 aspect-[16/10] sm:aspect-[4/3] rounded-xl overflow-hidden bg-[#E8F8FA] dark:bg-slate-800 shrink-0 border border-slate-200/60 dark:border-slate-700">
+                <Image
+                  src={coverSrc}
+                  alt={program.title}
+                  fill
+                  sizes="(max-width: 640px) 100vw, 128px"
+                  className="object-cover"
+                  unoptimized={shouldUnoptimizeImage(coverSrc)}
+                />
               </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-1">
-                  {program.age_range && (
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                      Usia {program.age_range}
-                    </span>
-                  )}
-                  {program.level && (
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">
-                      {program.level}
-                    </span>
-                  )}
+
+              {/* Program Details */}
+              <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                    {program.category_name && (
+                      <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#E8F8FA] dark:bg-cyan-950/60 text-[#1891b4] dark:text-cyan-300">
+                        {program.category_name}
+                      </span>
+                    )}
+                    {program.age_range && (
+                      <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        Usia {program.age_range}
+                      </span>
+                    )}
+                    {program.level && (
+                      <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        {program.level}
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white leading-snug">
+                    {program.title}
+                  </h3>
                 </div>
-                <h3 className="font-bold text-slate-900 leading-snug line-clamp-2">
-                  {program.title}
-                </h3>
-                <p className="text-sm font-semibold text-amber-600 mt-1">
-                  {formatRupiah(program.price)}
-                </p>
+
+                <div className="flex items-baseline justify-between pt-1">
+                  <span className="text-xs text-slate-500 dark:text-slate-400">1x Akses Program</span>
+                  <span className="text-sm sm:text-base font-semibold text-[#21b1db] tabular-nums">
+                    {subtotal === 0 ? 'Gratis' : formatRupiah(subtotal)}
+                  </span>
+                </div>
               </div>
             </div>
 
-            <div className="border-t border-slate-100 pt-4">
-              <h3 className="text-sm font-semibold text-slate-700 mb-3">
-                Informasi Pendaftaran Akun
-              </h3>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div className="p-3 rounded-lg bg-slate-50">
-                  <span className="text-xs text-slate-400 block mb-0.5">Nama Peserta / Wali</span>
-                  <span className="font-medium text-slate-800 truncate block">{user.name}</span>
-                </div>
-                <div className="p-3 rounded-lg bg-slate-50">
-                  <span className="text-xs text-slate-400 block mb-0.5">Email Pengguna</span>
-                  <span className="font-medium text-slate-800 truncate block">{user.email}</span>
-                </div>
-              </div>
+            {/* Included Benefits (Concise, restrained) */}
+            <div className="mt-5 pt-5 border-t border-slate-100 dark:border-slate-800">
+              <p className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-3">
+                Yang Anda dapatkan setelah pembayaran lunas
+              </p>
+              <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
+                <li className="flex items-center gap-2.5">
+                  <Check className="size-3.5 text-[#21b1db] shrink-0" />
+                  <span>Akses ruang kelas & materi belajar aktif otomatis di Dashboard</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Check className="size-3.5 text-[#21b1db] shrink-0" />
+                  <span>Tautan grup komunitas & jadwal bimbingan mentor terkurasi</span>
+                </li>
+                <li className="flex items-center gap-2.5">
+                  <Check className="size-3.5 text-[#21b1db] shrink-0" />
+                  <span>Sertifikat kelulusan resmi Alpha Kids setelah menyelesaikan program</span>
+                </li>
+              </ul>
             </div>
-          </div>
+          </section>
 
-          {/* Guarantee Badges */}
-          <div className="bg-gradient-to-br from-amber-500/10 via-amber-500/5 to-transparent rounded-2xl p-5 border border-amber-200/50 flex flex-col sm:flex-row gap-4">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-amber-500/20 text-amber-700">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <h4 className="text-xs font-bold text-slate-900">Pembayaran Resmi & Aman</h4>
-                <p className="text-xs text-slate-500">Enkripsi standar industri perbankan Indonesia</p>
-              </div>
+          {/* Card 2: Informasi Pendaftaran Akun */}
+          <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h2 className="text-base font-semibold font-sans text-slate-900 dark:text-white">
+                Informasi Peserta / Wali
+              </h2>
+              <Link
+                href="/dashboard/profile"
+                className="text-xs font-medium text-[#21b1db] hover:underline"
+              >
+                Ubah Profil
+              </Link>
             </div>
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-xl bg-amber-500/20 text-amber-700">
-                <Zap className="w-5 h-5" />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+              <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+                <span className="text-[11px] text-slate-400 block mb-0.5">Nama Lengkap</span>
+                <span className="font-medium text-slate-900 dark:text-white truncate block">
+                  {user.name}
+                </span>
               </div>
-              <div>
-                <h4 className="text-xs font-bold text-slate-900">Akses Langsung Aktif</h4>
-                <p className="text-xs text-slate-500">Materi & komunitas terbuka otomatis setelah lunas</p>
+              <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+                <span className="text-[11px] text-slate-400 block mb-0.5">Email Akun</span>
+                <span className="font-medium text-slate-900 dark:text-white truncate block">
+                  {user.email}
+                </span>
               </div>
+              {user.phone && (
+                <div className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 sm:col-span-2">
+                  <span className="text-[11px] text-slate-400 block mb-0.5">No. WhatsApp</span>
+                  <span className="font-medium text-slate-900 dark:text-white truncate block">
+                    {user.phone}
+                  </span>
+                </div>
+              )}
             </div>
-          </div>
+          </section>
         </div>
 
-        {/* Right Column: Voucher & Payment Breakdown */}
-        <div className="lg:col-span-5 space-y-6">
-          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm space-y-6">
-            <h2 className="text-lg font-bold font-heading text-slate-900">
+        {/* Right Column: Sticky Rincian Pembayaran */}
+        <aside className="lg:col-span-5 lg:sticky lg:top-28">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 space-y-5">
+            <h2 className="text-base font-semibold font-sans text-slate-900 dark:text-white">
               Rincian Pembayaran
             </h2>
 
-            {/* Voucher Box */}
-            <div>
-              <label htmlFor="voucherInput" className="text-xs font-semibold text-slate-600 block mb-2">
-                Punya Kode Voucher?
-              </label>
+            {/* Voucher Form */}
+            {subtotal > 0 && (
+              <div>
+                <label
+                  htmlFor="voucherInput"
+                  className="text-xs font-medium text-slate-600 dark:text-slate-400 block mb-2"
+                >
+                  Kode Voucher (opsional)
+                </label>
 
-              {appliedVoucher ? (
-                <div className="flex items-center justify-between p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <div>
-                      <span className="text-xs font-bold text-emerald-800 tracking-wider">
-                        {appliedVoucher.code}
-                      </span>
-                      <p className="text-[11px] text-emerald-600 font-medium">
-                        Potongan {formatRupiah(appliedVoucher.discountAmount)}
-                      </p>
+                {appliedVoucher ? (
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <div className="min-w-0">
+                        <span className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 tracking-wider block">
+                          {appliedVoucher.code}
+                        </span>
+                        <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                          Potongan {formatRupiah(appliedVoucher.discountAmount)}
+                        </span>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={handleRemoveVoucher}
+                      aria-label="Hapus voucher"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                    >
+                      <X className="size-4" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleRemoveVoucher}
-                    className="text-xs font-semibold text-red-600 hover:text-red-700 p-1"
-                  >
-                    Hapus
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleApplyVoucher} className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Tag className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      id="voucherInput"
-                      type="text"
-                      placeholder="Masukkan kode voucher"
-                      value={voucherCode}
-                      onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
-                      className="w-full pl-9 pr-3 py-2 text-xs uppercase font-medium rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={isValidatingVoucher || !voucherCode.trim()}
-                    className="px-4 py-2 text-xs font-bold rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition-colors disabled:opacity-50"
-                  >
-                    {isValidatingVoucher ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Terapkan'}
-                  </button>
-                </form>
-              )}
+                ) : (
+                  <form onSubmit={handleApplyVoucher} className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Tag className="size-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="voucherInput"
+                        type="text"
+                        placeholder="Masukkan kode voucher"
+                        value={voucherCode}
+                        onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+                        className="w-full h-10 pl-9 pr-3 text-xs uppercase font-medium rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/50 text-slate-900 dark:text-white placeholder:normal-case placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#21b1db]/25 focus:border-[#21b1db] transition-colors"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={isValidatingVoucher || !voucherCode.trim()}
+                      className="h-10 px-4 text-xs font-semibold rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+                    >
+                      {isValidatingVoucher ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        'Terapkan'
+                      )}
+                    </button>
+                  </form>
+                )}
 
-              {voucherError && (
-                <p className="text-xs text-red-600 mt-2 font-medium">
-                  {voucherError}
-                </p>
-              )}
-            </div>
+                {voucherError && (
+                  <p className="text-xs text-red-600 dark:text-red-400 mt-1.5">{voucherError}</p>
+                )}
+              </div>
+            )}
 
-            {/* Price Calculations */}
-            <div className="border-t border-slate-100 pt-4 space-y-2 text-sm">
-              <div className="flex justify-between text-slate-600">
+            {/* Price Breakdown */}
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-4 space-y-2.5 text-xs sm:text-sm">
+              <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
                 <span>Harga Program</span>
-                <span className="font-medium text-slate-800">{formatRupiah(subtotal)}</span>
+                <span className="font-medium text-slate-900 dark:text-white tabular-nums">
+                  {formatRupiah(subtotal)}
+                </span>
               </div>
 
               {discountTotal > 0 && (
-                <div className="flex justify-between text-emerald-600">
+                <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400">
                   <span>Diskon Voucher</span>
-                  <span className="font-semibold">- {formatRupiah(discountTotal)}</span>
+                  <span className="font-semibold tabular-nums">
+                    - {formatRupiah(discountTotal)}
+                  </span>
                 </div>
               )}
 
-              <div className="border-t border-dashed border-slate-200 my-2 pt-2 flex justify-between items-baseline">
-                <span className="font-bold text-slate-900 text-base">Total Bayar</span>
-                <span className="font-extrabold text-amber-600 text-2xl font-heading">
-                  {formatRupiah(finalTotal)}
+              <div className="flex items-center justify-between text-slate-600 dark:text-slate-400">
+                <span>Biaya Layanan</span>
+                <span className="font-medium text-emerald-600 dark:text-emerald-400">Gratis</span>
+              </div>
+
+              <div className="border-t border-slate-200/80 dark:border-slate-800 pt-3.5 mt-3 flex items-baseline justify-between">
+                <span className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base">
+                  Total Pembayaran
+                </span>
+                <span className="font-semibold text-xl sm:text-2xl text-slate-900 dark:text-white tabular-nums tracking-tight">
+                  {finalTotal === 0 ? 'Gratis' : formatRupiah(finalTotal)}
                 </span>
               </div>
             </div>
 
             {checkoutError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+              <div
+                role="alert"
+                className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200/80 dark:border-red-900 text-xs text-red-700 dark:text-red-300 leading-relaxed"
+              >
                 {checkoutError}
               </div>
             )}
 
-            {/* Pay Now Button */}
+            {/* Single Signature Primary Pill CTA */}
             <button
               type="button"
               onClick={handlePayNow}
               disabled={isSubmitting}
-              className="w-full py-3.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold text-sm tracking-wide shadow-md shadow-amber-500/20 transition-all flex items-center justify-center gap-2 disabled:opacity-60"
+              className="group inline-flex items-center justify-between w-full pl-6 pr-2 py-2 rounded-full bg-[#ef599a] hover:bg-[#df488a] text-white font-semibold text-xs sm:text-sm shadow-lg shadow-[#ef599a]/20 transition-all hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 cursor-pointer"
             >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Memproses Pembayaran...</span>
-                </>
-              ) : (
-                <span>Bayar Sekarang ({formatRupiah(finalTotal)})</span>
-              )}
+              <span>
+                {isSubmitting
+                  ? 'Memproses Pembayaran...'
+                  : finalTotal === 0
+                  ? 'Aktifkan Program Gratis'
+                  : `Bayar Sekarang (${formatRupiah(finalTotal)})`}
+              </span>
+              <span className="size-9 rounded-full bg-white text-[#ef599a] flex items-center justify-center shrink-0 shadow-sm transition-transform duration-200 group-hover:scale-105 group-hover:translate-x-0.5">
+                {isSubmitting ? (
+                  <Loader2 className="size-4 animate-spin text-[#ef599a]" />
+                ) : (
+                  <ArrowRight className="size-4 stroke-[2.5]" />
+                )}
+              </span>
             </button>
+
+            {/* Restrained Payment Methods & Support Note */}
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5 text-center">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                Mendukung QRIS, Virtual Account Bank, dan E-Wallet. Pembayaran diproses secara resmi dan terenkripsi.
+              </p>
+              {supportWhatsAppUrl && (
+                <a
+                  href={supportWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-[#21b1db] transition-colors"
+                >
+                  <MessageCircle className="size-3.5" />
+                  <span>Butuh bantuan pembayaran? Hubungi Admin</span>
+                </a>
+              )}
+            </div>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );
