@@ -5,7 +5,7 @@ import { db, programAccess, orders, programs } from '@/lib/db';
 import { eq, and, desc, count } from 'drizzle-orm';
 import { GraduationCap, CreditCard, ArrowRight, CheckCircle2, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { getDicebearMoodsAvatar } from '@/lib/avatar';
+import { resolveUserAvatar } from '@/lib/avatar';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,11 +52,11 @@ export default async function DashboardPage() {
     user.email?.split('@')[0] ||
     'Peserta';
 
-  // DiceBear Moods Avatar resolution
-  const userAvatar =
-    (profile?.avatar_url && !profile.avatar_url.includes('Simbol Tutor')
-      ? profile.avatar_url
-      : null) || getDicebearMoodsAvatar(user.email || userName);
+  // Random character avatar resolution (auto-replaces broken legacy URLs)
+  const userAvatar = resolveUserAvatar(
+    profile?.avatar_url || (user.user_metadata?.avatar_url as string | undefined),
+    user.id || user.email || userName
+  );
 
   return (
     <div className="max-w-6xl mx-auto space-y-8">

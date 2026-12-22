@@ -53,13 +53,14 @@ function SignUpFormContent() {
     try {
       const safeNext = nextUrl.startsWith('/') && !nextUrl.startsWith('//') ? nextUrl : '/dashboard';
       const redirectUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
+      const randomAvatarSeed = `${fullName.trim() || email}-${Math.random().toString(36).slice(2, 8)}`;
       const { error } = await supabase.auth.signUp({
         email,
         password,
         options: {
           data: {
             full_name: fullName.trim(),
-            avatar_url: getDicebearMoodsAvatar(fullName.trim() || email),
+            avatar_url: getDicebearMoodsAvatar(randomAvatarSeed),
           },
           emailRedirectTo: redirectUrl,
         },

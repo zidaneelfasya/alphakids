@@ -23,8 +23,11 @@ BEGIN
     ),
     NEW.email,
     COALESCE(
-      NEW.raw_user_meta_data->>'avatar_url',
-      NEW.raw_user_meta_data->>'picture'
+      NULLIF(NEW.raw_user_meta_data->>'avatar_url', ''),
+      NULLIF(NEW.raw_user_meta_data->>'picture', ''),
+      'https://api.dicebear.com/9.x/' ||
+        (ARRAY['adventurer','big-smile','bottts','fun-emoji'])[1 + (abs(hashtext(NEW.id::text)) % 4)] ||
+        '/svg?seed=' || NEW.id::text || '&backgroundColor=e8f8fa,fef9c3,fdf0f5,ede9fe'
     ),
     'user'
   )
@@ -67,3 +70,15 @@ UPDATE public.profiles p
 SET email = u.email, updated_at = now()
 FROM auth.users u
 WHERE p.id = u.id AND (p.email IS NULL OR p.email = '');
+
+-- Backfill NULL or broken legacy DiceBear /moods/ avatar URLs with valid random character avatars
+UPDATE public.profiles
+SET
+  avatar_url = 'https://api.dicebear.com/9.x/' ||
+    (ARRAY['adventurer','big-smile','bottts','fun-emoji'])[1 + (abs(hashtext(id::text)) % 4)] ||
+    '/svg?seed=' || id::text || '&backgroundColor=e8f8fa,fef9c3,fdf0f5,ede9fe',
+  updated_at = now()
+WHERE avatar_url IS NULL
+   OR avatar_url = ''
+   OR avatar_url LIKE '%api.dicebear.com/9.x/moods/%'
+   OR avatar_url LIKE '%Simbol Tutor%';
