@@ -52,7 +52,17 @@ export class MidtransGatewayAdapter implements PaymentGateway {
         name: item.name.slice(0, 50),
       })),
       callbacks: {
-        finish: `${process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/dashboard/programs`,
+        finish:
+          params.finishUrl ||
+          `${
+            process.env.NEXT_PUBLIC_APP_URL ||
+            process.env.NEXT_PUBLIC_SITE_URL ||
+            (process.env.VERCEL_PROJECT_PRODUCTION_URL
+              ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+              : null) ||
+            (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||
+            'http://localhost:3000'
+          }/checkout/success?order_id=${encodeURIComponent(params.orderNumber)}`,
       },
     };
 
@@ -70,11 +80,14 @@ export class MidtransGatewayAdapter implements PaymentGateway {
       const data = await response.json();
 
       if (!response.ok || !data.token) {
-        throw new PaymentGatewayError(
-          'MIDTRANS',
-          data.error_messages ? data.error_messages.join(', ') : 'Gagal membuat transaksi Midtrans Snap',
-          data
-        );
+        const errorDetail = Array.isArray(data.error_messages)
+          ? data.error_messages.join(', ')
+          : typeof data.error === 'string'
+          ? data.error
+          : typeof data.status_message === 'string'
+          ? data.status_message
+          : 'Gagal membuat transaksi Midtrans Snap';
+        throw new PaymentGatewayError('MIDTRANS', errorDetail, data);
       }
 
       return {

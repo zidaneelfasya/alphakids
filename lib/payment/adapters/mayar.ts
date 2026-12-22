@@ -62,6 +62,7 @@ export class MayarGatewayAdapter implements PaymentGateway {
         orderNumber: params.orderNumber,
         ...(params.metadata || {}),
       },
+      ...(params.finishUrl ? { redirectURL: params.finishUrl } : {}),
     };
 
     try {

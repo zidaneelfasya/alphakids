@@ -24,6 +24,7 @@ export interface CreatePaymentParams {
   programTitle: string;
   customer: CustomerDetails;
   items: ItemDetail[];
+  finishUrl?: string;
   metadata?: Record<string, unknown>;
 }
 

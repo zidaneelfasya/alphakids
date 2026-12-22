@@ -2,9 +2,36 @@
 
 import { db, programs, programAccess, vouchers, orders, orderItems, payments, voucherRedemptions } from '@/lib/db';
 import { eq, and } from 'drizzle-orm';
+import { headers } from 'next/headers';
 import { requireAuth } from '@/lib/auth/guards';
 import { PaymentGatewayRegistry } from '@/lib/payment/registry';
 import { NoActivePaymentGatewayError, PaymentProvider } from '@/lib/payment/types';
+
+async function resolveAppOrigin(): Promise<string> {
+  try {
+    const reqHeaders = await headers();
+    const forwardedHost = reqHeaders.get('x-forwarded-host');
+    const host = forwardedHost || reqHeaders.get('host');
+    if (host) {
+      const proto =
+        reqHeaders.get('x-forwarded-proto') ||
+        (host.includes('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https');
+      return `${proto}://${host}`;
+    }
+  } catch {
+    // Fallback to environment variables outside request context
+  }
+
+  return (
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : '') ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : '') ||
+    'http://localhost:3000'
+  ).replace(/\/+$/, '');
+}
 
 export interface CheckoutResult {
   success: boolean;
@@ -139,7 +166,7 @@ export async function createOrderAndInitiatePayment(
       return {
         success: true,
         orderNumber: freeOrder.orderNumber,
-        checkoutUrl: `/dashboard/programs/${program.slug}`,
+        checkoutUrl: `/checkout/success?order_id=${encodeURIComponent(freeOrder.orderNumber)}`,
       };
     }
 
@@ -194,6 +221,9 @@ export async function createOrderAndInitiatePayment(
     });
 
     // 10. Call gateway adapter to generate checkout link or snap token
+    const appOrigin = await resolveAppOrigin();
+    const finishUrl = `${appOrigin}/checkout/success?order_id=${encodeURIComponent(order.orderNumber)}`;
+
     let paymentResult;
     try {
       paymentResult = await gateway.createPayment({
@@ -201,6 +231,7 @@ export async function createOrderAndInitiatePayment(
         orderNumber: order.orderNumber,
         amount: total,
         programTitle: program.title,
+        finishUrl,
         customer: {
           name: profile?.full_name || user.email?.split('@')[0] || 'Peserta',
           email: user.email || '',

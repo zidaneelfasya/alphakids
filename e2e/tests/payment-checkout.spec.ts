@@ -58,8 +58,19 @@ test.describe('Payment Settings & Checkout Flow', () => {
       await page.goto(`/checkout/${slug}`);
       await expect(page.getByText('E2E Program Gratis Uji')).toBeVisible();
 
-      await page.getByRole('button', { name: /Bayar Sekarang/i }).click();
-      await expect(page).toHaveURL(new RegExp(`/dashboard/programs/${slug}`));
+      await page.getByRole('button', { name: /Bayar Sekarang|Aktifkan Program Gratis/i }).click();
+
+      // 1. Lands on Alpha Kids Checkout Success celebration page
+      await expect(page).toHaveURL(/\/checkout\/success\?order_id=AK-/);
+      await expect(page.getByRole('heading', { name: /Pembayaran Berhasil!/i })).toBeVisible();
+      await expect(page.getByText('E2E Program Gratis Uji')).toBeVisible();
+      await expect(page.getByTestId('celebration-confetti')).toBeAttached();
+      await expect(page.getByTestId('redirect-countdown')).toBeVisible();
+
+      // 2. Countdown finishes and auto-redirects to the newly purchased program in dashboard
+      await expect(page).toHaveURL(new RegExp(`/dashboard/programs/${slug}`), {
+        timeout: 15_000,
+      });
 
       await context.close();
     } finally {
