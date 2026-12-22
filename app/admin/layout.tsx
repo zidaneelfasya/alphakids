@@ -17,7 +17,7 @@ export default async function AdminLayout({
       <SidebarProvider
         style={
           {
-            '--sidebar-width': '16rem',
+            '--sidebar-width': '18rem',
             '--sidebar-width-icon': '5.25rem',
           } as React.CSSProperties
         }

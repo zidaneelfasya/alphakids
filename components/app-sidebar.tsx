@@ -29,7 +29,7 @@ import {
   SidebarGroupLabel,
   useSidebar,
 } from '@/components/ui/sidebar';
-import { getDicebearMoodsAvatar } from '@/lib/avatar';
+import { getDicebearMoodsAvatar, resolveUserAvatar } from '@/lib/avatar';
 
 const memberNavigation = [
   {
@@ -84,6 +84,21 @@ export function AppSidebar({
   });
 
   React.useEffect(() => {
+    const handleProfileUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ avatarUrl?: string; fullName?: string }>).detail;
+      if (!detail) return;
+      setUser((prev) => ({
+        ...prev,
+        ...(detail.fullName ? { name: detail.fullName } : {}),
+        ...(detail.avatarUrl ? { avatar: detail.avatarUrl } : {}),
+      }));
+    };
+
+    window.addEventListener('alphakids:profile-updated', handleProfileUpdated);
+    return () => window.removeEventListener('alphakids:profile-updated', handleProfileUpdated);
+  }, []);
+
+  React.useEffect(() => {
     import('@/lib/supabase/client').then(({ createClient }) => {
       const supabase = createClient();
       supabase.auth.getUser().then(({ data }) => {
@@ -99,10 +114,7 @@ export function AppSidebar({
           setUser({
             name: userName,
             email: userEmail,
-            avatar:
-              customAvatar && !customAvatar.includes('Simbol Tutor')
-                ? customAvatar
-                : getDicebearMoodsAvatar(userEmail || userName),
+            avatar: resolveUserAvatar(customAvatar, data.user.id || userEmail || userName),
           });
 
           // Check if admin
@@ -153,7 +165,7 @@ export function AppSidebar({
       {/* Expanded: Logo + Brand Name on left, Internal Collapse on right     */}
       {/* Collapsed: Centered logo card (Clicking expands sidebar)           */}
       {/* =================================================================== */}
-      <SidebarHeader className={`${isCollapsed ? 'p-3 flex justify-center items-center' : 'p-3'}`}>
+      <SidebarHeader className={`${isCollapsed ? 'p-3 flex justify-center items-center' : 'px-4 pt-4 pb-3'}`}>
         {isCollapsed ? (
           /* Collapsed State: Logo button only (clicking opens sidebar) */
           <div className="flex justify-center items-center py-1">
@@ -177,8 +189,8 @@ export function AppSidebar({
           </div>
         ) : (
           /* Expanded State: Logo + Title + Internal Close Button */
-          <div className="flex items-center justify-between w-full px-1">
-            <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center justify-between gap-3 w-full">
+            <Link href="/dashboard" className="flex items-center gap-3 min-w-0">
               <div className="size-10 rounded-2xl bg-white flex items-center justify-center p-1.5 shrink-0 shadow-sm">
                 <Image
                   src="/assets/img/logo.png"
@@ -199,15 +211,15 @@ export function AppSidebar({
               </div>
             </Link>
 
-            {/* Internal Collapse Button (Disappears when collapsed) */}
+            {/* Internal Collapse Button (No solid background, clean icon) */}
             <button
               type="button"
               onClick={toggleSidebar}
-              className="size-8 rounded-lg bg-white/15 hover:bg-white/25 active:scale-95 text-white flex items-center justify-center transition-all cursor-pointer shrink-0"
+              className="size-8 rounded-lg bg-transparent hover:bg-white/10 active:scale-95 text-white/85 hover:text-white flex items-center justify-center transition-all cursor-pointer shrink-0"
               title="Tutup menu sidebar"
               aria-label="Tutup menu sidebar"
             >
-              <PanelLeftClose className="size-4.5" />
+              <PanelLeftClose className="size-5" />
             </button>
           </div>
         )}
