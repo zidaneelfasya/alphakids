@@ -18,7 +18,8 @@ function LoginFormContent() {
 
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get('next') || '/dashboard';
+  const rawNext = searchParams.get('next') || searchParams.get('redirect') || '/dashboard';
+  const nextUrl = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard';
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,11 +61,11 @@ function LoginFormContent() {
     setIsOAuthLoading(true);
 
     try {
-      const redirectDestination = `${window.location.origin}${nextUrl.startsWith('/') ? nextUrl : '/dashboard'}`;
+      const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: redirectDestination,
+          redirectTo: callbackUrl,
         },
       });
 

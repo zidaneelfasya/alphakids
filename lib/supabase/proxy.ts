@@ -51,13 +51,19 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/auth") ||
     pathname.startsWith("/api/webhooks") ||
     pathname.startsWith("/assets") ||
-    pathname.startsWith("/favicon.ico");
+    pathname.startsWith("/_next") ||
+    pathname.startsWith("/.well-known") ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
+    pathname === "/llms.txt" ||
+    pathname === "/llms-full.txt" ||
+    pathname === "/favicon.ico";
 
   if (!isPublicRoute && !user) {
     // Pengguna belum login mencoba mengakses rute terproteksi (dashboard/admin/checkout)
     const url = request.nextUrl.clone();
     url.pathname = "/auth/login";
-    url.searchParams.set("redirect", pathname);
+    url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
   }
 

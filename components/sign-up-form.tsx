@@ -51,7 +51,8 @@ function SignUpFormContent() {
     setIsLoading(true);
 
     try {
-      const redirectUrl = `${window.location.origin}${nextUrl.startsWith('/') ? nextUrl : '/dashboard'}`;
+      const safeNext = nextUrl.startsWith('/') && !nextUrl.startsWith('//') ? nextUrl : '/dashboard';
+      const redirectUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
       const { error } = await supabase.auth.signUp({
         email,
         password,
@@ -83,11 +84,12 @@ function SignUpFormContent() {
     setIsOAuthLoading(true);
 
     try {
-      const redirectDestination = `${window.location.origin}${nextUrl.startsWith('/') ? nextUrl : '/dashboard'}`;
+      const safeNext = nextUrl.startsWith('/') && !nextUrl.startsWith('//') ? nextUrl : '/dashboard';
+      const callbackUrl = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`;
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: redirectDestination,
+          redirectTo: callbackUrl,
         },
       });
 
