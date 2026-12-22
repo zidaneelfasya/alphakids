@@ -6,6 +6,7 @@
     "start": "next start",
     "lint": "eslint .",
     "test": "tsx --test 'tests/**/*.test.ts'",
+    "test:e2e": "playwright test",
     "make-admin": "node scripts/make-admin.mjs",
     "seed": "node scripts/seed-programs.mjs && node scripts/seed-blogs.mjs && node scripts/seed-storage-cms.mjs",
     "seed:programs": "node scripts/seed-programs.mjs",
@@ -46,6 +47,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
