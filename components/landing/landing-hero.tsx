@@ -12,10 +12,30 @@ interface LandingHeroProps {
 }
 
 function resolveOptimizedHeroImage(url: string | undefined | null, fallback: string): string {
-  if (!url) return fallback;
-  if (url.includes('hero1.png') || url.includes('hero_1.png')) return '/assets/img/hero_1.webp';
-  if (url.includes('hero2.png') || url.includes('hero_2.png')) return '/assets/img/hero_2.webp';
-  return url;
+  if (!url || !url.trim()) return fallback;
+  const trimmed = url.trim();
+  // Only map legacy local static paths; never override admin-uploaded Supabase/custom URLs
+  if (trimmed === '/assets/img/hero1.png' || trimmed === '/assets/img/hero_1.png') {
+    return '/assets/img/hero_1.webp';
+  }
+  if (trimmed === '/assets/img/hero2.png' || trimmed === '/assets/img/hero_2.png') {
+    return '/assets/img/hero_2.webp';
+  }
+  return trimmed;
+}
+
+function shouldUnoptimizeImage(url: string): boolean {
+  if (!url.startsWith('http://') && !url.startsWith('https://')) return false;
+  try {
+    const { hostname } = new URL(url);
+    return !(
+      hostname === 'api.dicebear.com' ||
+      hostname === 'images.unsplash.com' ||
+      hostname.endsWith('.supabase.co')
+    );
+  } catch {
+    return true;
+  }
 }
 
 export function LandingHero({ content }: LandingHeroProps) {
@@ -99,6 +119,7 @@ export function LandingHero({ content }: LandingHeroProps) {
                   sizes="(max-width: 1536px) 320px, 380px"
                   className="object-contain"
                   priority
+                  unoptimized={shouldUnoptimizeImage(imgLeft)}
                 />
               </div>
             </motion.div>
@@ -153,6 +174,7 @@ export function LandingHero({ content }: LandingHeroProps) {
                   fill
                   sizes="(max-width: 1536px) 320px, 380px"
                   className="object-contain"
+                  unoptimized={shouldUnoptimizeImage(imgRight)}
                 />
               </div>
             </div>
@@ -168,6 +190,7 @@ export function LandingHero({ content }: LandingHeroProps) {
                 sizes="(max-width: 640px) 144px, 224px"
                 className="object-contain"
                 priority
+                unoptimized={shouldUnoptimizeImage(imgLeft)}
               />
             </div>
             <div className="relative w-28 h-28 xs:w-36 xs:h-36 sm:w-48 sm:h-48 lg:w-56 lg:h-56 drop-shadow-xl">
@@ -177,6 +200,7 @@ export function LandingHero({ content }: LandingHeroProps) {
                 fill
                 sizes="(max-width: 640px) 144px, 224px"
                 className="object-contain"
+                unoptimized={shouldUnoptimizeImage(imgRight)}
               />
             </div>
           </div>

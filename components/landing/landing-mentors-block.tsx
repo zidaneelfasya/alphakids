@@ -243,6 +243,12 @@ export function LandingMentorsBlock({ content }: LandingMentorsBlockProps) {
                           fill
                           className="object-cover"
                           sizes="(max-width: 768px) 160px, 180px"
+                          unoptimized={
+                            m.avatar.startsWith('http') &&
+                            !m.avatar.includes('.supabase.co') &&
+                            !m.avatar.includes('images.unsplash.com') &&
+                            !m.avatar.includes('api.dicebear.com')
+                          }
                         />
                       </div>
                     </div>

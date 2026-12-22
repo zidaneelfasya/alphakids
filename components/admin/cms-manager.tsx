@@ -1269,7 +1269,13 @@ export function CmsManager({ initialData }: CmsManagerProps) {
                   Profil 4 Mentor Utama
                 </h3>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div
+                  className={
+                    viewMode === 'split'
+                      ? 'grid grid-cols-1 md:grid-cols-2 gap-4'
+                      : 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4'
+                  }
+                >
                   {/* Mentor 1 */}
                   <div className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
                     <div className="pb-1 border-b border-slate-200/60 dark:border-slate-700/60">

@@ -11,7 +11,7 @@ const ALLOWED_MIME_TYPES = [
   'image/gif',
 ];
 
-const MAX_FILE_SIZE = 15 * 1024 * 1024; // 15MB
+const MAX_FILE_SIZE = 4 * 1024 * 1024; // 4MB (safe for Vercel Serverless 4.5MB limit)
 
 export async function POST(request: NextRequest) {
   try {
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          error: `Ukuran berkas (${(file.size / (1024 * 1024)).toFixed(1)} MB) melebihi batas maksimal 15 MB.`,
+          error: `Ukuran berkas (${(file.size / (1024 * 1024)).toFixed(1)} MB) melebihi batas maksimal 4 MB.`,
         },
         { status: 400 }
       );
@@ -65,8 +65,16 @@ export async function POST(request: NextRequest) {
       .slice(0, 40);
     const uniqueFileName = `${Date.now()}-${baseName}.${ext}`;
 
-    // 7. Upload to Supabase Storage via Service Role Admin
+    // 7. Upload to Supabase Storage via Service Role Admin (auto-ensure public bucket exists)
     const supabaseAdmin = createAdminClient();
+    const { data: bucketInfo } = await supabaseAdmin.storage.getBucket(bucket);
+    if (!bucketInfo) {
+      await supabaseAdmin.storage.createBucket(bucket, {
+        public: true,
+        fileSizeLimit: MAX_FILE_SIZE,
+      });
+    }
+
     const { error: uploadError } = await supabaseAdmin.storage
       .from(bucket)
       .upload(uniqueFileName, buffer, {

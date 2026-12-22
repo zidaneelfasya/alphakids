@@ -48,8 +48,8 @@ export function CmsImageUpload({
       return;
     }
 
-    if (file.size > 15 * 1024 * 1024) {
-      toast.error('Ukuran berkas melebihi batas 15 MB.');
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error('Ukuran berkas melebihi batas maksimal 4 MB.');
       return;
     }
 
@@ -64,14 +64,24 @@ export function CmsImageUpload({
         body: formData,
       });
 
-      const data = await res.json();
+      const rawText = await res.text();
+      let data: { success?: boolean; url?: string; error?: string } = {};
+      try {
+        data = rawText ? JSON.parse(rawText) : {};
+      } catch {
+        throw new Error(
+          res.status === 413
+            ? 'Ukuran berkas terlalu besar untuk diunggah (maksimal 4 MB).'
+            : `Gagal memproses respons server (${res.status}).`
+        );
+      }
 
-      if (!res.ok || !data.success) {
+      if (!res.ok || !data.success || !data.url) {
         throw new Error(data.error || 'Gagal mengunggah berkas.');
       }
 
       onChange(data.url);
-      toast.success('Foto berhasil diunggah ke Supabase Storage!');
+      toast.success('Foto berhasil diunggah! Klik "Simpan Perubahan" untuk menerapkan ke halaman depan.');
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Gagal mengunggah foto.';
       toast.error(msg);
@@ -153,7 +163,17 @@ export function CmsImageUpload({
         <div className="relative group rounded-2xl overflow-hidden border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs hover:shadow-md transition-all duration-300">
           {/* Large Image Showcase Area with transparent radial backdrop */}
           <div
-            className={`relative w-full ${getHeightClass()} flex items-center justify-center p-4 overflow-hidden bg-slate-50/70 dark:bg-slate-950/60`}
+            onClick={() => !isUploading && fileInputRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && !isUploading) {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
+            aria-label={`Unggah atau ganti ${label}`}
+            className={`relative w-full ${getHeightClass()} flex items-center justify-center p-4 overflow-hidden bg-slate-50/70 dark:bg-slate-950/60 cursor-pointer`}
             style={{
               backgroundImage:
                 'radial-gradient(circle, rgba(148, 163, 184, 0.22) 1.2px, transparent 1.2px)',
@@ -177,8 +197,15 @@ export function CmsImageUpload({
               />
             </div>
 
-            {/* Top-Right Floating Status Pill */}
-            
+            {/* Hover hint overlay */}
+            {!isUploading && (
+              <div className="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/35 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100 pointer-events-none z-10">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/95 text-slate-900 text-[11px] font-semibold shadow-sm">
+                  <UploadCloud className="w-3.5 h-3.5 text-[#21b1db]" />
+                  Klik untuk Ganti
+                </span>
+              </div>
+            )}
 
             {/* Uploading Spinner Overlay */}
             {isUploading && (
@@ -191,27 +218,27 @@ export function CmsImageUpload({
             )}
           </div>
 
-          {/* Sleek Bottom Control Bar */}
-          <div className="px-4 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 min-w-0">
+          {/* Sleek Responsive Bottom Control Bar (never clipped in narrow cards) */}
+          <div className="px-3 py-2.5 bg-white dark:bg-slate-900 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
               <div className="size-6 rounded-md bg-cyan-50 dark:bg-cyan-950/50 flex items-center justify-center text-[#21b1db] shrink-0 border border-cyan-100 dark:border-cyan-900/50">
                 <ImageIcon className="size-3.5" />
               </div>
-              <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">
+              <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 truncate">
                 Foto Aktif
               </span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 disabled={isUploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="rounded-xl text-xs font-semibold h-8 px-3 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#21b1db] hover:text-[#21b1db] hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-all cursor-pointer"
+                className="rounded-xl text-[11px] font-semibold h-8 px-2.5 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#21b1db] hover:text-[#21b1db] hover:bg-cyan-50/50 dark:hover:bg-cyan-950/30 transition-all cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                <RefreshCw className="w-3 h-3 mr-1" />
                 Ganti Gambar
               </Button>
 
@@ -221,7 +248,7 @@ export function CmsImageUpload({
                 size="sm"
                 disabled={isUploading}
                 onClick={() => onChange('')}
-                className="rounded-xl text-xs font-semibold h-8 px-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-all cursor-pointer"
+                className="rounded-xl text-xs font-semibold h-8 px-2 text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-all cursor-pointer"
                 title="Hapus foto ini"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -261,7 +288,7 @@ export function CmsImageUpload({
                   Klik untuk unggah atau seret berkas ke sini
                 </p>
                 <p className="text-[11px] text-slate-400">
-                  Mendukung PNG, JPG, WEBP, SVG (Maksimal 15 MB)
+                  Mendukung PNG, JPG, WEBP, SVG (Maksimal 4 MB)
                 </p>
               </div>
 
